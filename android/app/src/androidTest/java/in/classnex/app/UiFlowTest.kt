@@ -122,6 +122,9 @@ class UiFlowTest {
     private fun textOf(part: String): String = compose.onAllNodesWithText(part, substring = true, useUnmergedTree = true).fetchSemanticsNodes()
         .firstOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text } ?: ""
 
+    /** Lets window / dialog animations finish before the next touch. */
+    private fun settle() { compose.waitForIdle(); Thread.sleep(700); compose.waitForIdle() }
+
     private fun hideKeyboard() { runCatching { Espresso.closeSoftKeyboard() } }
 
     /** Opens a screen from the More tab (the same place the user finds it). */
@@ -255,7 +258,8 @@ class UiFlowTest {
             val before = textOf("All (")
             quick("Add Student"); waitText("Student name")
             type("Student name *", "Sync Kid"); type("WhatsApp / parent mobile *", "9876501234"); type("Parent name *", "Sync Parent")
-            hideKeyboard(); click("Activity *"); click("Kathak")
+            hideKeyboard(); click("Activity *"); click("Kathak"); settle()
+            click("Batch"); click("North Kathak", substring = true); settle()
             pressButton("Save Student")
             compose.waitUntil(30_000) { has("Overview") }; shot("42_sync_student_saved")
             tab("Students"); waitText("Sync Kid"); compose.waitUntil(20_000) { textOf("All (") != before }; shot("42b_sync_students_list")
@@ -263,16 +267,17 @@ class UiFlowTest {
         step("sync: renamed branch shows everywhere") {
             menu("branches"); click("North"); click("Edit"); waitText("Edit branch")
             type("Branch name *", "North Wing"); hideKeyboard(); click("Save")
-            waitText("North Wing"); back()
-            waitText("North Wing"); shot("43_sync_branches_list")
+            compose.waitUntil(20_000) { !has("Edit branch") && has("North Wing") }; settle(); shot("43_sync_branch_detail")
+            back(); compose.waitUntil(20_000) { has("Add as many branches") }
+            waitText("North Wing"); shot("43a_sync_branches_list"); back(); settle()
             tab("Students"); compose.onNodeWithContentDescription("Filters").performClick(); waitText("Filter students")
-            click("All branches"); waitText("North Wing"); shot("43b_sync_branch_in_filters"); back(); back()
+            settle(); click("All branches"); waitText("North Wing"); shot("43b_sync_branch_in_filters"); back(); settle(); back(); settle()
         }
         step("sync: holiday add and delete") {
-            menu("module/holidays"); click("Add holiday"); waitText("Title")
+            menu("module/holidays"); waitText("Add holiday"); settle(); click("Add holiday"); waitText("Title"); settle()
             type("Title", "Sync Holiday"); pressButton("Save")
             waitText("Sync Holiday"); shot("44_sync_holiday_added")
-            click("Sync Holiday"); click("Delete")
+            settle(); click("Sync Holiday"); click("Delete"); settle()
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Delete") and hasClickAction()).fetchSemanticsNodes().size >= 2 }
             compose.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
             compose.waitUntil(25_000) { !has("Sync Holiday") }; shot("44b_sync_holiday_deleted"); back()
