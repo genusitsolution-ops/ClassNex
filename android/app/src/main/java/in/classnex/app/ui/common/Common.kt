@@ -1,5 +1,6 @@
 package `in`.classnex.app.ui.common
 
+import `in`.classnex.app.ui.common.syncedViewModel
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -51,6 +52,10 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.classnex.app.data.ApiError
+import `in`.classnex.app.data.DataSync
+import `in`.classnex.app.data.Freshness
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import coil.compose.AsyncImage
 import `in`.classnex.app.ui.theme.*
 import androidx.compose.foundation.border
@@ -85,20 +90,79 @@ sealed interface Load<out T> {
     data class Failed(val message: String) : Load<Nothing>
 }
 
-/** Base ViewModel: loads data into a StateFlow and publishes one-off messages (snackbars). */
-abstract class LoadVm<T> : ViewModel() {
+/** A ViewModel that can bring its data up to date after something was saved elsewhere in the app. */
+interface Syncable {
+    /** Called when the screen is shown and whenever data changes while it is shown; reload only if stale. */
+    fun syncTo(version: Long)
+}
+
+/**
+ * Base ViewModel: loads data into a StateFlow and publishes one-off messages (snackbars).
+ * It remembers its last load, so when data changes anywhere in the app it can quietly reload
+ * the same thing (keeping the current content on screen until the new data arrives).
+ */
+abstract class LoadVm<T> : ViewModel(), Syncable {
     protected val _state = MutableStateFlow<Load<T>>(Load.Loading)
     val state: StateFlow<Load<T>> = _state
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    protected val freshness = Freshness()
+    private var lastBlock: (suspend () -> T)? = null
+    private var job: kotlinx.coroutines.Job? = null
 
-    fun load(silent: Boolean = false, block: suspend () -> T): kotlinx.coroutines.Job {
+    /** Starts a load; a newer load replaces one still running, so an old answer never overwrites a newer one. */
+    fun load(silent: Boolean = false, block: suspend () -> T): kotlinx.coroutines.Job = run(silent, keepOnError = false, block)
+
+    private fun run(silent: Boolean, keepOnError: Boolean, block: suspend () -> T): kotlinx.coroutines.Job {
+        lastBlock = block
+        freshness.mark()
+        job?.cancel()
         if (!silent) _state.value = Load.Loading
         return viewModelScope.launch {
-            _state.value = try { Load.Ready(block()) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Load.Failed(e.message ?: "Could not load") }
-        }
+            try { _state.value = Load.Ready(block()) }
+            catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // a background refresh that fails (e.g. offline) keeps what is already on screen
+                if (!(keepOnError && _state.value is Load.Ready)) _state.value = Load.Failed(e.message ?: "Could not load")
+            }
+        }.also { job = it }
     }
+
+    /** Quiet reload used by sync: no skeleton, and the current content stays if the network fails. */
+    protected fun reloadQuietly(block: suspend () -> T) = run(silent = true, keepOnError = true, block)
+
+    override fun syncTo(version: Long) {
+        if (!freshness.isStale(version)) return
+        freshness.mark()
+        onDataChanged()
+    }
+
+    /** Reloads in place. Screens with extra data (summaries, lookups) override this to refresh those too. */
+    protected open fun onDataChanged() { lastBlock?.let { reloadQuietly(it) } }
+
     fun say(msg: String) { messages.tryEmit(msg) }
     fun errorText(e: Throwable): String = (e as? ApiError)?.let { err -> err.fieldErrors.values.firstOrNull() ?: err.message } ?: (e.message ?: "Something went wrong")
+}
+
+/**
+ * syncedViewModel() that also keeps the screen's data current: while the screen is visible (RESUMED)
+ * it reloads when data was saved anywhere in the app, and when the user comes back to it.
+ */
+@Composable
+inline fun <reified VM : ViewModel> syncedViewModel(key: String? = null): VM {
+    val vm = androidx.hilt.navigation.compose.hiltViewModel<VM>(key = key)
+    if (vm is Syncable) SyncOnResume(vm)
+    return vm
+}
+
+@Composable
+fun SyncOnResume(target: Syncable) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.LaunchedEffect(target, owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            // short pause: a screen that saves usually reloads itself, so this then finds nothing to do
+            DataSync.version.collectLatest { v -> kotlinx.coroutines.delay(150); target.syncTo(v) }
+        }
+    }
 }
 
 @Composable

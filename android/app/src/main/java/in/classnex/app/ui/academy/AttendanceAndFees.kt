@@ -70,6 +70,17 @@ class CollectVm @Inject constructor(private val repo: Repository) : LoadVm<Dues>
     }
     suspend fun receipt(r: PaymentResult) = repo.download("receipts/${r.receipt_id}/pdf?download=1", (r.receipt_no ?: "receipt").replace("/", "-") + ".pdf")
     suspend fun whatsappLink(paymentId: Long) = call { repo.api.shareReceipt(paymentId, mapOf("channel" to "link")) }.data
+    override fun onDataChanged() {
+        if (studentId == 0L || busy.value || result.value != null) return
+        val id = studentId
+        reloadQuietly {
+            call { repo.api.dues(id) }.data!!.also { d ->
+                val keep = selected.toMap()
+                selected.clear()
+                d.invoices.forEach { selected[it.id] = keep[it.id] ?: true }
+            }
+        }
+    }
 }
 
 val payMethods = listOf("cash" to "Cash", "upi" to "UPI", "bank_transfer" to "Bank Transfer", "card" to "Card", "online" to "Online", "cheque" to "Cheque", "other" to "Other")
@@ -83,7 +94,7 @@ private fun StepTitle(n: Int, text: String) {
 }
 
 @Composable
-fun CollectFeeScreen(initialStudent: Long, me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: CollectVm = hiltViewModel(), wa: WhatsAppVm = hiltViewModel()) {
+fun CollectFeeScreen(initialStudent: Long, me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: CollectVm = syncedViewModel(), wa: WhatsAppVm = syncedViewModel()) {
     var studentId by rememberSaveable { mutableLongStateOf(initialStudent) }
     LaunchedEffect(studentId) { if (studentId > 0) vm.open(studentId) }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
@@ -236,6 +247,7 @@ class FeesVm @Inject constructor(private val repo: Repository) : LoadVm<List<Inv
         loadOverview()
     }
     fun loadOverview() = viewModelScope.launch {
+        freshness.mark()
         summary.value = runCatching { call { repo.api.getJson("fees/summary") }.data as? JsonObject }.getOrNull()
         recent.value = runCatching { call { repo.api.payments(perPage = 5) }.data }.getOrNull() ?: emptyList()
     }
@@ -245,6 +257,12 @@ class FeesVm @Inject constructor(private val repo: Repository) : LoadVm<List<Inv
     /** Collect tab: find a student, then show their balance. */
     fun findStudent(v: String) { job?.cancel(); if (v.length < 2) { found.value = emptyList(); return }; job = viewModelScope.launch { delay(300); found.value = runCatching { call { repo.api.students(v, perPage = 8) }.data }.getOrNull() ?: emptyList() } }
     fun pick(id: Long) = viewModelScope.launch { found.value = emptyList(); picked.value = runCatching { call { repo.api.dues(id) }.data }.getOrNull() }
+    override fun onDataChanged() {
+        if (!started) return
+        super.onDataChanged()
+        loadOverview()
+        picked.value?.student?.id?.let { id -> viewModelScope.launch { runCatching { call { repo.api.dues(id) }.data }.getOrNull()?.let { picked.value = it } } }
+    }
     fun remindAll(onDone: (String) -> Unit) = viewModelScope.launch {
         onDone(try { call { repo.api.sendMessage(MessageRequest(target = "dues", overdue_only = 1, type = "fee_reminder", channels = listOf("whatsapp", "inapp", "push", "sms"), client_ref = UUID.randomUUID().toString())) }.message } catch (e: Exception) { errorText(e) })
     }
@@ -252,7 +270,7 @@ class FeesVm @Inject constructor(private val repo: Repository) : LoadVm<List<Inv
 
 /** Fees tab: Collect Fee (find a student, see balance, collect) · Pending · Overdue. */
 @Composable
-fun PendingFeesScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, initialTab: Int = 0, vm: FeesVm = hiltViewModel(), wa: WhatsAppVm = hiltViewModel()) {
+fun PendingFeesScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, initialTab: Int = 0, vm: FeesVm = syncedViewModel(), wa: WhatsAppVm = syncedViewModel()) {
     var tab by rememberSaveable { mutableIntStateOf(if (!me.can("fees.collect") && initialTab == 0) 1 else initialTab.coerceIn(0, 2)) }
     LaunchedEffect(Unit) { vm.start(tab) }
     LaunchedEffect(Unit) { wa.messages.collect { snack.showSnackbar(it) } }
@@ -428,7 +446,7 @@ class PaymentsVm @Inject constructor(private val repo: Repository) : LoadVm<List
 }
 
 @Composable
-fun PaymentsScreen(snack: SnackbarHostState, me: Me? = null, vm: PaymentsVm = hiltViewModel(), wa: WhatsAppVm = hiltViewModel()) {
+fun PaymentsScreen(snack: SnackbarHostState, me: Me? = null, vm: PaymentsVm = syncedViewModel(), wa: WhatsAppVm = syncedViewModel()) {
     val st by vm.state.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -538,7 +556,7 @@ class MessageVm @Inject constructor(private val repo: Repository) : LoadVm<List<
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MessageScreen(me: Me, studentId: Long?, snack: SnackbarHostState, back: () -> Unit, initialType: String = "message", vm: MessageVm = hiltViewModel(), wa: WhatsAppVm = hiltViewModel()) {
+fun MessageScreen(me: Me, studentId: Long?, snack: SnackbarHostState, back: () -> Unit, initialType: String = "message", vm: MessageVm = syncedViewModel(), wa: WhatsAppVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
     val busy by vm.busy.collectAsState()

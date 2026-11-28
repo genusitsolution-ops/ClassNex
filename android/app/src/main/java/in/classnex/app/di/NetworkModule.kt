@@ -1,7 +1,9 @@
 package `in`.classnex.app.di
 
 import `in`.classnex.app.BuildConfig
+import `in`.classnex.app.data.DataSync
 import `in`.classnex.app.data.SessionEvents
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import `in`.classnex.app.data.SessionStore
 import `in`.classnex.app.data.net.ApiService
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -31,10 +33,13 @@ val AppJson = Json {
 object NetworkModule {
     @Provides @Singleton
     fun okHttp(session: SessionStore, events: SessionEvents): OkHttpClient {
+        val base = BuildConfig.API_BASE_URL.toHttpUrl().encodedPath
         val auth = Interceptor { chain ->
             val req = chain.request().newBuilder().header("Accept", "application/json").header("User-Agent", "ClassNex-Android/${BuildConfig.VERSION_NAME}")
             session.token?.let { req.header("Authorization", "Bearer $it") }
             val res = chain.proceed(req.build())
+            // tell every screen that data changed after a successful write
+            DataSync.onResponse(chain.request().method, chain.request().url.encodedPath.removePrefix(base).trimStart('/'), res.isSuccessful)
             // token expired / revoked → force re-login (but not for the login call itself)
             if (res.code == 401 && session.token != null && !chain.request().url.encodedPath.endsWith("auth/login")) {
                 session.clear()

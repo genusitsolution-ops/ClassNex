@@ -1,6 +1,9 @@
 package `in`.classnex.app.ui.nav
 
 import android.Manifest
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -153,6 +156,22 @@ fun HomeScaffold(me: Me, onLogout: () -> Unit, onRefreshMe: () -> Unit = {}) {
     if (Build.VERSION.SDK_INT >= 33) {
         val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
         LaunchedEffect(Unit) { perm.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
+    // The signed-in account (academy name, plan, features, settings) follows saved changes at once,
+    // and is checked again when the app comes back to the foreground after a while.
+    LaunchedEffect(Unit) {
+        `in`.classnex.app.data.DataSync.changes.filter { `in`.classnex.app.data.DataSync.affectsAccount(it) }
+            .collectLatest { kotlinx.coroutines.delay(400); onRefreshMe() }
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        var last = android.os.SystemClock.elapsedRealtime()
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - last > 60_000) onRefreshMe()
+            last = now
+        }
     }
 
     val more = remember(me) { moreFor(me) }

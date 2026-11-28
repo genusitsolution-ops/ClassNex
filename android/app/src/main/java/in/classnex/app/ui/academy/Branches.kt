@@ -1,5 +1,6 @@
 package `in`.classnex.app.ui.academy
 
+import `in`.classnex.app.ui.common.syncedViewModel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -105,7 +106,7 @@ class BranchesVm @Inject constructor(private val repo: Repository) : LoadVm<Bran
 }
 
 @Composable
-fun BranchesScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: BranchesVm = hiltViewModel()) {
+fun BranchesScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: BranchesVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
     var form by remember { mutableStateOf(false) }
@@ -159,7 +160,7 @@ class TeachersVm @Inject constructor(private val repo: Repository) : LoadVm<List
 }
 
 @Composable
-fun BranchFormDialog(b: BranchDetail?, onDismiss: () -> Unit, tvm: TeachersVm = hiltViewModel(), onSave: (BranchSave) -> Unit) {
+fun BranchFormDialog(b: BranchDetail?, onDismiss: () -> Unit, tvm: TeachersVm = syncedViewModel(), onSave: (BranchSave) -> Unit) {
     var name by remember { mutableStateOf(b?.name ?: "") }
     var address by remember { mutableStateOf(b?.address ?: "") }
     var phone by remember { mutableStateOf(b?.contact_number ?: "") }
@@ -198,7 +199,7 @@ class BranchDetailVm @Inject constructor(private val repo: Repository) : LoadVm<
 }
 
 @Composable
-fun BranchDetailScreen(id: Long, me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: BranchDetailVm = hiltViewModel()) {
+fun BranchDetailScreen(id: Long, me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: BranchDetailVm = syncedViewModel()) {
     LaunchedEffect(id) { vm.open(id) }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
@@ -312,6 +313,8 @@ class AssignStudentsVm @Inject constructor(private val repo: Repository) : LoadV
         }
     }
 
+    /** Lists are paged; a change reloads from the first page (students already moved drop out of the list). */
+    override fun onDataChanged() { if (branchId != 0L) search(query) }
     fun more() = viewModelScope.launch { page++; runCatching { fetch() }.onFailure { say(errorText(it)) } }
 
     private suspend fun fetch(): List<StudentRow> {
@@ -336,7 +339,7 @@ class AssignStudentsVm @Inject constructor(private val repo: Repository) : LoadV
 }
 
 @Composable
-fun AssignStudentsScreen(branchId: Long, snack: SnackbarHostState, back: () -> Unit, vm: AssignStudentsVm = hiltViewModel()) {
+fun AssignStudentsScreen(branchId: Long, snack: SnackbarHostState, back: () -> Unit, vm: AssignStudentsVm = syncedViewModel()) {
     LaunchedEffect(branchId) { vm.start(branchId) }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val rows by vm.rows.collectAsState()

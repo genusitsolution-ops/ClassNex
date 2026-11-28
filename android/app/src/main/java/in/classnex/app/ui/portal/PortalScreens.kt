@@ -1,5 +1,6 @@
 package `in`.classnex.app.ui.portal
 
+import `in`.classnex.app.ui.common.syncedViewModel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -90,7 +91,7 @@ class PortalHomeVm @Inject constructor(private val repo: Repository) : LoadVm<Po
 }
 
 @Composable
-fun PortalHomeScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, childVm: ChildVm = hiltViewModel(), vm: PortalHomeVm = hiltViewModel()) {
+fun PortalHomeScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, childVm: ChildVm = syncedViewModel(), vm: PortalHomeVm = syncedViewModel()) {
     LaunchedEffect(me) { childVm.ensure(me) }
     val child by childVm.child.collectAsState()
     LaunchedEffect(child) { if (child > 0) vm.open(child) }
@@ -159,7 +160,7 @@ class PortalAttendanceVm @Inject constructor(private val repo: Repository) : Loa
 }
 
 @Composable
-fun PortalAttendanceScreen(me: Me, childVm: ChildVm = hiltViewModel(), vm: PortalAttendanceVm = hiltViewModel()) {
+fun PortalAttendanceScreen(me: Me, childVm: ChildVm = syncedViewModel(), vm: PortalAttendanceVm = syncedViewModel()) {
     LaunchedEffect(me) { childVm.ensure(me) }
     val child by childVm.child.collectAsState()
     LaunchedEffect(child) { if (child > 0) vm.open(child) }
@@ -194,7 +195,7 @@ class PortalFeesVm @Inject constructor(private val repo: Repository) : LoadVm<Po
 }
 
 @Composable
-fun PortalFeesScreen(me: Me, snack: SnackbarHostState, childVm: ChildVm = hiltViewModel(), vm: PortalFeesVm = hiltViewModel()) {
+fun PortalFeesScreen(me: Me, snack: SnackbarHostState, childVm: ChildVm = syncedViewModel(), vm: PortalFeesVm = syncedViewModel()) {
     LaunchedEffect(me) { childVm.ensure(me) }
     val child by childVm.child.collectAsState()
     LaunchedEffect(child) { if (child > 0) vm.open(child) }

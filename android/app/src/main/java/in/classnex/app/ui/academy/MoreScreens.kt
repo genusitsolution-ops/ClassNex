@@ -75,7 +75,7 @@ class JsonVm @Inject constructor(val repo: Repository) : LoadVm<JsonElement>() {
 private val weekdays = listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
 
 @Composable
-fun TimetableScreen(nav: (String) -> Unit, vm: JsonVm = hiltViewModel()) {
+fun TimetableScreen(nav: (String) -> Unit, vm: JsonVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.open("timetable") }
     val st by vm.state.collectAsState()
     var day by rememberSaveable { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
@@ -117,7 +117,7 @@ fun TimetableScreen(nav: (String) -> Unit, vm: JsonVm = hiltViewModel()) {
 
 // ================================================================ batch students
 @Composable
-fun BatchStudentsScreen(batchId: Long, nav: (String) -> Unit, vm: JsonVm = hiltViewModel()) {
+fun BatchStudentsScreen(batchId: Long, nav: (String) -> Unit, vm: JsonVm = syncedViewModel()) {
     LaunchedEffect(batchId) { vm.open("batches/$batchId/students") }
     val st by vm.state.collectAsState()
     LoadContent(st, { vm.open("batches/$batchId/students", true) }) { d ->
@@ -134,7 +134,7 @@ fun BatchStudentsScreen(batchId: Long, nav: (String) -> Unit, vm: JsonVm = hiltV
 
 // ================================================================ reports
 @Composable
-fun ReportsListScreen(me: Me, financialOnly: Boolean, nav: (String) -> Unit, vm: JsonVm = hiltViewModel()) {
+fun ReportsListScreen(me: Me, financialOnly: Boolean, nav: (String) -> Unit, vm: JsonVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.open("reports") }
     val st by vm.state.collectAsState()
     LoadContent(st, { vm.open("reports", true) }) { d ->
@@ -158,7 +158,7 @@ fun ReportsListScreen(me: Me, financialOnly: Boolean, nav: (String) -> Unit, vm:
 
 // ================================================================ subscription
 @Composable
-fun SubscriptionScreen(me: Me, vm: JsonVm = hiltViewModel()) {
+fun SubscriptionScreen(me: Me, vm: JsonVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.open("subscription") }
     val st by vm.state.collectAsState()
     val ctx = LocalContext.current
@@ -248,7 +248,7 @@ private val academyForm = FormSpec(
 )
 
 @Composable
-fun AcademyProfileScreen(me: Me, snack: SnackbarHostState, back: () -> Unit, vm: JsonVm = hiltViewModel()) {
+fun AcademyProfileScreen(me: Me, snack: SnackbarHostState, back: () -> Unit, vm: JsonVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.open("academy") }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
@@ -289,7 +289,7 @@ fun AcademyProfileScreen(me: Me, snack: SnackbarHostState, back: () -> Unit, vm:
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RemindersScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, onSaved: () -> Unit = {}, vm: JsonVm = hiltViewModel()) {
+fun RemindersScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit, onSaved: () -> Unit = {}, vm: JsonVm = syncedViewModel()) {
     val canSettings = me.isClassAdmin && me.can("settings.manage")
     LaunchedEffect(Unit) { if (canSettings) vm.open("notification-settings") }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
@@ -464,7 +464,7 @@ private fun SettingsCards(o: JsonObject, me: Me, vm: JsonVm, busy: Boolean, onSa
 
 // ================================================================ support ticket
 @Composable
-fun TicketScreen(id: Long, me: Me, snack: SnackbarHostState, vm: JsonVm = hiltViewModel()) {
+fun TicketScreen(id: Long, me: Me, snack: SnackbarHostState, vm: JsonVm = syncedViewModel()) {
     LaunchedEffect(id) { vm.open("support/$id") }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
@@ -517,7 +517,7 @@ fun StructureScreen(me: Me, snack: SnackbarHostState, nav: (String) -> Unit) {
 // ================================================================ academy settings (same tabs as the web Settings page)
 /** Receipts & IDs, Online admission and Online payments – the web Settings tabs on mobile. */
 @Composable
-fun AcademySettingsScreen(kind: String, me: Me, snack: SnackbarHostState, vm: JsonVm = hiltViewModel()) {
+fun AcademySettingsScreen(kind: String, me: Me, snack: SnackbarHostState, vm: JsonVm = syncedViewModel()) {
     val url = if (kind == "payments") "payment-gateway" else "academy"
     LaunchedEffect(kind) { vm.open(url) }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }

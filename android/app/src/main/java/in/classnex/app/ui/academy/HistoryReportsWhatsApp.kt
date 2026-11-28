@@ -1,5 +1,6 @@
 package `in`.classnex.app.ui.academy
 
+import `in`.classnex.app.ui.common.syncedViewModel
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -136,7 +137,7 @@ class AttendanceHistoryVm @Inject constructor(private val repo: Repository) : Lo
 }
 
 @Composable
-fun AttendanceHistoryScreen(branch: Long?, student: Long?, snack: SnackbarHostState, vm: AttendanceHistoryVm = hiltViewModel()) {
+fun AttendanceHistoryScreen(branch: Long?, student: Long?, snack: SnackbarHostState, vm: AttendanceHistoryVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.start(branch, student); vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
     val f by vm.filter.collectAsState()
@@ -245,7 +246,7 @@ class ReportVm @Inject constructor(private val repo: Repository) : LoadVm<Report
 
 /** Any report from the shared report engine (branch-wise or combined). */
 @Composable
-fun ReportScreen(report: String, branch: Long?, snack: SnackbarHostState, vm: ReportVm = hiltViewModel()) {
+fun ReportScreen(report: String, branch: Long?, snack: SnackbarHostState, vm: ReportVm = syncedViewModel()) {
     LaunchedEffect(report, branch) { vm.open(report, branch) }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
@@ -327,7 +328,7 @@ fun WhatsAppSendDialog(vm: WhatsAppVm, title: String = "WhatsApp") {
 }
 
 @Composable
-fun WhatsAppHistoryScreen(snack: SnackbarHostState, vm: WhatsAppVm = hiltViewModel()) {
+fun WhatsAppHistoryScreen(snack: SnackbarHostState, vm: WhatsAppVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.history(); vm.messages.collect { snack.showSnackbar(it) } }
     val st by vm.state.collectAsState()
     val ctx = LocalContext.current

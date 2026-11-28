@@ -65,12 +65,16 @@ class DashboardVm @Inject constructor(private val repo: Repository) : LoadVm<Das
     val branches = MutableStateFlow<List<Branch>>(emptyList())
     var branch by mutableStateOf<Long?>(null)
     private var started = false
+    private var admin = false
     fun start(me: Me) {
         if (started) return
         started = true
-        if (me.isClassAdmin) viewModelScope.launch { branches.value = runCatching { call { repo.api.branches("active") }.data }.getOrNull() ?: emptyList() }
+        admin = me.isClassAdmin
+        loadBranches()
         refresh()
     }
+    private fun loadBranches() { if (admin) viewModelScope.launch { runCatching { call { repo.api.branches("active") }.data }.getOrNull()?.let { branches.value = it } } }
+    override fun onDataChanged() { super.onDataChanged(); loadBranches() }
     fun choose(b: Long?) { branch = b; refresh() }
     fun refresh(silent: Boolean = false) = load(silent) { call { repo.api.dashboard(branch) }.data!! }
     val refreshing = MutableStateFlow(false)
@@ -82,7 +86,7 @@ private data class Act(val text: String, val icon: androidx.compose.ui.graphics.
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DashboardScreen(me: Me, nav: (String) -> Unit, vm: DashboardVm = hiltViewModel()) {
+fun DashboardScreen(me: Me, nav: (String) -> Unit, vm: DashboardVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.start(me) }
     val st by vm.state.collectAsState()
     val branches by vm.branches.collectAsState()
@@ -290,13 +294,14 @@ class StudentsVm @Inject constructor(private val repo: Repository) : LoadVm<List
     /** Totals for the All / Active / Inactive chips (from the list's page totals). */
     val counts = mutableStateMapOf<String, Long>()
     val refreshing = MutableStateFlow(false)
-    init {
-        viewModelScope.launch {
-            branches.value = runCatching { call { repo.api.branches() }.data }.getOrNull() ?: emptyList()
-            activities.value = runCatching { call { repo.api.activities() }.data }.getOrNull() ?: emptyList()
-            batches.value = runCatching { call { repo.api.batches() }.data }.getOrNull() ?: emptyList()
-        }
+    init { loadLookups() }
+    private fun loadLookups() = viewModelScope.launch {
+        runCatching { call { repo.api.branches() }.data }.getOrNull()?.let { branches.value = it }
+        runCatching { call { repo.api.activities() }.data }.getOrNull()?.let { activities.value = it }
+        runCatching { call { repo.api.batches() }.data }.getOrNull()?.let { batches.value = it }
     }
+    /** Something was saved: refresh the list, the All / Active / Inactive counts and the filter lists. */
+    override fun onDataChanged() { if (!started) return; search(query, silent = true); loadLookups() }
     private var started = false
     fun start(b: Long?) { if (started && b == null) return; started = true; branchFilter = b?.toString(); search(query) }
     fun chooseBranch(b: String?) { branchFilter = b; search(query) }
@@ -318,7 +323,7 @@ class StudentsVm @Inject constructor(private val repo: Repository) : LoadVm<List
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StudentsScreen(me: Me, nav: (String) -> Unit, pickMode: Boolean = false, onPick: ((StudentRow) -> Unit)? = null, branchId: Long? = null, vm: StudentsVm = hiltViewModel()) {
+fun StudentsScreen(me: Me, nav: (String) -> Unit, pickMode: Boolean = false, onPick: ((StudentRow) -> Unit)? = null, branchId: Long? = null, vm: StudentsVm = syncedViewModel()) {
     LaunchedEffect(branchId) { vm.start(branchId) }
     val st by vm.state.collectAsState()
     val branches by vm.branches.collectAsState()
@@ -420,6 +425,13 @@ class StudentDetailVm @Inject constructor(private val repo: Repository) : LoadVm
         branches.value = runCatching { call { repo.api.branches("active") }.data }.getOrNull() ?: emptyList()
         batches.value = runCatching { call { repo.api.batches() }.data }.getOrNull() ?: emptyList()
     }
+    override fun onDataChanged() {
+        if (sid == 0L) return
+        super.onDataChanged()
+        if (att.value != null) loadAttendance()
+        if (docs.value != null) loadDocs()
+        if (batches.value.isNotEmpty()) loadLookups()
+    }
     fun changeBranch(branchId: Long, batchId: Long?) = viewModelScope.launch {
         try { val r = call { repo.api.changeBranch(sid, ChangeBranch(branchId, batchId)) }; say(r.message); open(sid, true) } catch (e: Exception) { say(errorText(e)) }
     }
@@ -473,7 +485,7 @@ class StudentDetailVm @Inject constructor(private val repo: Repository) : LoadVm
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StudentDetailScreen(id: Long, me: Me, nav: (String) -> Unit, snack: SnackbarHostState? = null, vm: StudentDetailVm = hiltViewModel(), wa: WhatsAppVm = hiltViewModel()) {
+fun StudentDetailScreen(id: Long, me: Me, nav: (String) -> Unit, snack: SnackbarHostState? = null, vm: StudentDetailVm = syncedViewModel(), wa: WhatsAppVm = syncedViewModel()) {
     LaunchedEffect(id) { vm.open(id); vm.loadLookups() }
     LaunchedEffect(Unit) { vm.messages.collect { snack?.showSnackbar(it) } }
     LaunchedEffect(Unit) { wa.messages.collect { snack?.showSnackbar(it) } }

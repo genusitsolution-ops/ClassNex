@@ -44,7 +44,7 @@ class AdminVm @Inject constructor(private val repo: Repository) : LoadVm<AdminHo
 
 /** Super Admin on mobile: platform figures, registration approvals and academies. Full configuration stays on the web panel. */
 @Composable
-fun AdminDashboardScreen(me: Me? = null, nav: (String) -> Unit = {}, vm: AdminVm = hiltViewModel()) {
+fun AdminDashboardScreen(me: Me? = null, nav: (String) -> Unit = {}, vm: AdminVm = syncedViewModel()) {
     val st by vm.state.collectAsState()
     val ctx = LocalContext.current
     LoadContent(st, vm::refresh) { (d, owners) ->
@@ -125,7 +125,7 @@ class NotificationsVm @Inject constructor(private val repo: Repository) : LoadVm
 }
 
 @Composable
-fun NotificationsScreen(vm: NotificationsVm = hiltViewModel()) {
+fun NotificationsScreen(vm: NotificationsVm = syncedViewModel()) {
     val st by vm.state.collectAsState()
     LoadContent(st, vm::refresh) { list ->
         if (list.isEmpty()) EmptyState("You're all caught up", "Notifications about attendance, fees and announcements appear here.", Icons.Outlined.NotificationsNone)
@@ -161,7 +161,7 @@ class ProfileVm @Inject constructor(private val repo: Repository) : LoadVm<Unit>
 }
 
 @Composable
-fun ProfileScreen(me: Me, snack: SnackbarHostState, onLogout: () -> Unit, nav: (String) -> Unit = {}, vm: ProfileVm = hiltViewModel()) {
+fun ProfileScreen(me: Me, snack: SnackbarHostState, onLogout: () -> Unit, nav: (String) -> Unit = {}, vm: ProfileVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val busy by vm.busy.collectAsState()
     var cur by remember { mutableStateOf("") }

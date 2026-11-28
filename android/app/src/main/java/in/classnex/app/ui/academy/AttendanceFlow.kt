@@ -49,7 +49,7 @@ import javax.inject.Inject
  * One register per batch per day (the database enforces it); several daily classes are separate batches.
  */
 @HiltViewModel
-class MarkVm @Inject constructor(private val repo: Repository) : ViewModel() {
+class MarkVm @Inject constructor(private val repo: Repository) : ViewModel(), Syncable {
     var date by mutableStateOf(LocalDate.now().toString())
     var branch by mutableStateOf<Long?>(null)
     var activity by mutableStateOf<Long?>(null)
@@ -70,12 +70,31 @@ class MarkVm @Inject constructor(private val repo: Repository) : ViewModel() {
     fun start(me: Me, initialBatch: Long) {
         if (started) return
         started = true
+        admin = me.isClassAdmin
         viewModelScope.launch {
-            if (me.isClassAdmin) branches.value = runCatching { call { repo.api.branches("active") }.data }.getOrNull() ?: emptyList()
-            activities.value = runCatching { call { repo.api.activities() }.data }.getOrNull() ?: emptyList()
-            batches.value = runCatching { call { repo.api.batches() }.data }.getOrNull() ?: emptyList()
+            loadLookups()
             if (initialBatch > 0) batches.value.firstOrNull { it.id == initialBatch }?.let { b -> branch = b.branch_id; choose(b.id) }
             else if (batches.value.size == 1) choose(batches.value.first().id)
+        }
+    }
+
+    private var admin = false
+    private val freshness = `in`.classnex.app.data.Freshness()
+    /** Marks as they were when the register was loaded – used to know whether the user has changed anything. */
+    private var loadedMarks: Map<Long, String> = emptyMap()
+    private suspend fun loadLookups() {
+        freshness.mark()
+        if (admin) runCatching { call { repo.api.branches("active") }.data }.getOrNull()?.let { branches.value = it }
+        runCatching { call { repo.api.activities() }.data }.getOrNull()?.let { activities.value = it }
+        runCatching { call { repo.api.batches() }.data }.getOrNull()?.let { batches.value = it }
+    }
+    /** New batches / students saved elsewhere appear here; the open register reloads only if nothing was changed on it. */
+    override fun syncTo(version: Long) {
+        if (!freshness.isStale(version)) return
+        viewModelScope.launch {
+            loadLookups()
+            val b = batch
+            if (b != null && !saving.value && sheet.value is Load.Ready && marks.toMap() == loadedMarks) choose(b, quiet = true)
         }
     }
 
@@ -90,20 +109,21 @@ class MarkVm @Inject constructor(private val repo: Repository) : ViewModel() {
     fun pickActivity(a: Long?) { activity = a; if (batch != null && visibleBatches().none { it.id == batch }) clearBatch() }
     private fun clearBatch() { batch = null; sheet.value = null; marks.clear() }
 
-    fun choose(id: Long) {
+    fun choose(id: Long, quiet: Boolean = false) {
         batch = id
-        sheet.value = Load.Loading
-        reason = ""
+        if (!quiet) { sheet.value = Load.Loading; reason = "" }
         viewModelScope.launch {
             sheet.value = try {
                 val s = call { repo.api.attendanceSheet(id, date) }.data!!
+                if (quiet && (batch != id || marks.toMap() != loadedMarks)) return@launch // the user started marking: keep their work
                 marks.clear()
                 s.students.forEach { st -> st.status?.let { marks[st.id] = it } }
                 original = marks.toMap()
                 // present by default: a new register starts with everyone present
                 if (!s.already_marked && s.holiday == null) s.students.forEach { st -> if (st.id !in marks) marks[st.id] = "present" }
+                loadedMarks = marks.toMap()
                 Load.Ready(s)
-            } catch (e: Exception) { Load.Failed(e.message ?: "Could not load the students") }
+            } catch (e: Exception) { if (quiet && sheet.value is Load.Ready) sheet.value!! else Load.Failed(e.message ?: "Could not load the students") }
         }
     }
 
@@ -125,6 +145,7 @@ class MarkVm @Inject constructor(private val repo: Repository) : ViewModel() {
                     if ((d?.notifications ?: 0) > 0) append(" Parents notified: ${d?.notifications}.")
                 }
                 original = marks.toMap()
+                loadedMarks = marks.toMap()
             } catch (e: Exception) {
                 messages.tryEmit((e as? ApiError)?.let { it.fieldErrors.values.firstOrNull() ?: it.message } ?: (e.message ?: "Could not save"))
             } finally { saving.value = false }
@@ -135,7 +156,7 @@ class MarkVm @Inject constructor(private val repo: Repository) : ViewModel() {
 private val statuses = listOf(Triple("present", "Present", Green), Triple("absent", "Absent", Red), Triple("late", "Late", Amber), Triple("leave", "Leave", Violet))
 
 @Composable
-fun MarkAttendanceScreen(initialBatch: Long, me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: MarkVm = hiltViewModel(), wa: WhatsAppVm = hiltViewModel()) {
+fun MarkAttendanceScreen(initialBatch: Long, me: Me, snack: SnackbarHostState, nav: (String) -> Unit, vm: MarkVm = syncedViewModel(), wa: WhatsAppVm = syncedViewModel()) {
     LaunchedEffect(Unit) { vm.start(me, initialBatch) }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     LaunchedEffect(Unit) { wa.messages.collect { snack.showSnackbar(it) } }

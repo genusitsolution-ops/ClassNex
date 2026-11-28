@@ -191,7 +191,7 @@ class CrudVm @Inject constructor(private val repo: Repository) : LoadVm<List<Jso
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CrudListScreen(spec: ModuleSpec, snack: SnackbarHostState, nav: (String) -> Unit, vm: CrudVm = hiltViewModel(key = "crud-" + spec.key)) {
+fun CrudListScreen(spec: ModuleSpec, snack: SnackbarHostState, nav: (String) -> Unit, vm: CrudVm = syncedViewModel(key = "crud-" + spec.key)) {
     LaunchedEffect(spec.key) { vm.start(spec) }
     val version by FormBus.version.collectAsState()
     LaunchedEffect(version) { if (version > 0) vm.refresh(silent = true) }
@@ -291,7 +291,7 @@ fun CrudListScreen(spec: ModuleSpec, snack: SnackbarHostState, nav: (String) -> 
 
 // --------------------------------------------------------------------------- form
 @HiltViewModel
-class FormVm @Inject constructor(private val repo: Repository) : ViewModel() {
+class FormVm @Inject constructor(private val repo: Repository) : ViewModel(), Syncable {
     val values = mutableStateMapOf<String, String>()
     val errors = mutableStateMapOf<String, String>()
     val options = mutableStateMapOf<String, List<Pair<String, String>>>()
@@ -316,11 +316,25 @@ class FormVm @Inject constructor(private val repo: Repository) : ViewModel() {
                 else -> (raw as? JsonPrimitive)?.content ?: ""
             }
         }
+        formSpec = spec
+        loadOptions()
+    }
+
+    private var formSpec: FormSpec? = null
+    private val freshness = `in`.classnex.app.data.Freshness()
+    /** Dropdown lists (batches, teachers, plans …) come from the API; refresh them when data changed. Typed values stay. */
+    override fun syncTo(version: Long) {
+        if (!freshness.isStale(version) || saving.value) return
+        loadOptions()
+    }
+    private fun loadOptions() {
+        val spec = formSpec ?: return
+        freshness.mark()
         spec.fields.mapNotNull { f -> f.source?.let { f.key to it } }.forEach { (k, src) ->
             viewModelScope.launch {
                 runCatching { extractList(call { repo.api.getJson(src.url, src.query) }.data, src.itemsKey) }
                     .onSuccess { list -> options[k] = list.map { (it.s(src.valueKey) ?: "") to src.text(it) } }
-                    .onFailure { options[k] = emptyList() }
+                    .onFailure { if (k !in options) options[k] = emptyList() }
             }
         }
     }
@@ -369,7 +383,7 @@ class FormVm @Inject constructor(private val repo: Repository) : ViewModel() {
 private val weekdayNames = listOf("1" to "Mon", "2" to "Tue", "3" to "Wed", "4" to "Thu", "5" to "Fri", "6" to "Sat", "7" to "Sun")
 
 @Composable
-fun FormScreen(key: String, spec: FormSpec, row: JsonObject?, snack: SnackbarHostState, onDone: (String) -> Unit, vm: FormVm = hiltViewModel()) {
+fun FormScreen(key: String, spec: FormSpec, row: JsonObject?, snack: SnackbarHostState, onDone: (String) -> Unit, vm: FormVm = syncedViewModel()) {
     LaunchedEffect(key, row) { vm.start(key + ":" + (row?.id() ?: 0), spec, row) }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     val saving by vm.saving.collectAsState()

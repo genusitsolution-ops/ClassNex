@@ -35,6 +35,8 @@ class ClassNexMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
+        // a push usually means something changed (fee, attendance, announcement): open screens refresh
+        `in`.classnex.app.data.DataSync.changed("push")
         val body = message.notification?.body ?: message.data["body"] ?: return
         showNotification(this, title, body)
     }

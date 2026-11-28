@@ -110,7 +110,7 @@ data class StudentForm(
 )
 
 @HiltViewModel
-class AddStudentVm @Inject constructor(private val repo: Repository, @ApplicationContext private val ctx: Context) : ViewModel() {
+class AddStudentVm @Inject constructor(private val repo: Repository, @ApplicationContext private val ctx: Context) : ViewModel(), `in`.classnex.app.ui.common.Syncable {
     val form = MutableStateFlow(StudentForm())
     val activities = MutableStateFlow<List<Activity>>(emptyList())
     val batches = MutableStateFlow<List<Batch>>(emptyList())
@@ -127,7 +127,20 @@ class AddStudentVm @Inject constructor(private val repo: Repository, @Applicatio
     val message = MutableSharedFlow<String>(extraBufferCapacity = 2)
     val saved = MutableSharedFlow<Long>(extraBufferCapacity = 1)
 
+    private val freshness = `in`.classnex.app.data.Freshness()
+    /** Activities / batches / branches added elsewhere show up in the pickers; what the user typed is kept. */
+    override fun syncTo(version: Long) {
+        if (!freshness.isStale(version) || busy.value) return
+        freshness.mark()
+        viewModelScope.launch {
+            runCatching { call { repo.api.activities() }.data }.getOrNull()?.let { activities.value = it }
+            runCatching { call { repo.api.batches() }.data }.getOrNull()?.let { batches.value = it }
+            runCatching { call { repo.api.branches("active") }.data }.getOrNull()?.let { branches.value = it }
+        }
+    }
+
     init {
+        freshness.mark()
         viewModelScope.launch {
             runCatching {
                 activities.value = call { repo.api.activities() }.data ?: emptyList()
@@ -249,7 +262,7 @@ class AddStudentVm @Inject constructor(private val repo: Repository, @Applicatio
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddStudentScreen(snack: SnackbarHostState, onSaved: (Long) -> Unit, vm: AddStudentVm = hiltViewModel()) {
+fun AddStudentScreen(snack: SnackbarHostState, onSaved: (Long) -> Unit, vm: AddStudentVm = syncedViewModel()) {
     val ctx = LocalContext.current
     val f by vm.form.collectAsState()
     val acts by vm.activities.collectAsState()
