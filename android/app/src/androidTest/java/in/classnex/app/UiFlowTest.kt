@@ -92,7 +92,18 @@ class UiFlowTest {
 
     private fun click(text: String, substring: Boolean = false) {
         waitText(text, substring = substring)
-        compose.onAllNodesWithText(text, substring = substring)[0].performClick()
+        retrying { compose.onAllNodesWithText(text, substring = substring)[0].performClick() }
+    }
+
+    /** The emulator sometimes rejects a touch while a dialog / keyboard window is closing: wait and try again. */
+    private fun <T> retrying(block: () -> T): T {
+        repeat(4) {
+            try { return block() } catch (e: AssertionError) {
+                if (e.message?.contains("inject") != true) throw e
+                Thread.sleep(1500); compose.waitForIdle()
+            }
+        }
+        return block()
     }
 
     private fun type(label: String, value: String) {
@@ -149,7 +160,7 @@ class UiFlowTest {
 
     private fun back() { hideKeyboard(); Espresso.pressBack(); compose.waitForIdle() }
 
-    private fun tab(label: String) { compose.onNodeWithTag("tab:$label").performClick(); compose.waitForIdle() }
+    private fun tab(label: String) { retrying { compose.onNodeWithTag("tab:$label").performClick() }; compose.waitForIdle() }
 
     // ------------------------------------------------------------------ journeys
     @Test fun a_authScreens() {
@@ -271,7 +282,9 @@ class UiFlowTest {
             back(); compose.waitUntil(20_000) { has("Add as many branches") }
             waitText("North Wing"); shot("43a_sync_branches_list"); back(); settle()
             tab("Students"); compose.onNodeWithContentDescription("Filters").performClick(); waitText("Filter students")
-            settle(); click("All branches"); waitText("North Wing"); shot("43b_sync_branch_in_filters"); back(); settle(); back(); settle()
+            settle(); click("All branches"); waitText("North Wing"); shot("43b_sync_branch_in_filters")
+            click("North Wing"); settle(); click("Show students"); settle(); waitText("North Wing", substring = true); shot("43c_sync_filtered_by_new_name")
+            compose.onNodeWithContentDescription("Filters").performClick(); waitText("Filter students"); settle(); click("Clear"); settle()
         }
         step("sync: holiday add and delete") {
             menu("module/holidays"); waitText("Add holiday"); settle(); click("Add holiday"); waitText("Title"); settle()
