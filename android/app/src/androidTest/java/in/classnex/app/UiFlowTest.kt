@@ -117,6 +117,10 @@ class UiFlowTest {
         compose.onNodeWithText("Log In").performClick()
     }
 
+    /** The text of the first node containing [part] (e.g. the "All (12)" chip). */
+    private fun textOf(part: String): String = compose.onAllNodesWithText(part, substring = true, useUnmergedTree = true).fetchSemanticsNodes()
+        .firstOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text } ?: ""
+
     private fun hideKeyboard() { runCatching { Espresso.closeSoftKeyboard() } }
 
     /** Opens a screen from the More tab (the same place the user finds it). */
@@ -222,6 +226,13 @@ class UiFlowTest {
             shot("14b_receipt_actions")
             click("Done"); back()
         }
+        // ---- real-time sync: a change made on one screen shows on the others without restarting the app
+        step("sync: payment updates the Fees tab") {
+            // the Fees tab was left open on "Overdue" before the payment; it must now be empty
+            tab("Fees"); compose.waitUntil(25_000) { has("Nothing overdue") }; shot("41_sync_fees_overdue_cleared")
+            click("Collect Fee"); waitText("00002", 25_000); shot("41b_sync_recent_payment")
+            tab("Home"); compose.waitForIdle(); shot("41c_sync_home_after_payment")
+        }
         step("send reminder") { quick("Send Reminder"); waitText("Send via"); shot("24_send_reminder"); back() }
         step("reminders and whatsapp settings") {
             menu("reminders"); waitText("Fee Reminders"); shot("24b_reminders_whatsapp"); swipeUp(); shot("24c_whatsapp_choice")
@@ -237,6 +248,33 @@ class UiFlowTest {
         step("teachers and teacher form") {
             menu("module/teachers"); waitText("Guru North"); shot("19_teachers")
             click("Guru North"); click("Edit"); waitText("What else this teacher may do"); shot("19b_teacher_form"); back(); back()
+        }
+        step("sync: new student shows in the Students list and counts") {
+            tab("Students"); compose.waitUntil(15_000) { has("All (") }
+            val before = textOf("All (")
+            quick("Add Student"); waitText("Student name")
+            type("Student name *", "Sync Kid"); type("WhatsApp / parent mobile *", "9876501234"); type("Parent name *", "Sync Parent")
+            hideKeyboard(); click("Activity *"); click("Kathak")
+            pressButton("Save Student")
+            compose.waitUntil(30_000) { has("Overview") }; shot("42_sync_student_saved")
+            tab("Students"); waitText("Sync Kid"); compose.waitUntil(20_000) { textOf("All (") != before }; shot("42b_sync_students_list")
+        }
+        step("sync: renamed branch shows everywhere") {
+            menu("branches"); click("North"); click("Edit"); waitText("Edit branch")
+            type("Branch name *", "North Wing"); hideKeyboard(); click("Save")
+            waitText("North Wing"); back()
+            waitText("North Wing"); shot("43_sync_branches_list")
+            tab("Students"); compose.onNodeWithContentDescription("Filters").performClick(); waitText("Filter students")
+            click("All branches"); waitText("North Wing"); shot("43b_sync_branch_in_filters"); back(); back()
+        }
+        step("sync: holiday add and delete") {
+            menu("module/holidays"); click("Add holiday"); waitText("Title")
+            type("Title", "Sync Holiday"); pressButton("Save")
+            waitText("Sync Holiday"); shot("44_sync_holiday_added")
+            click("Sync Holiday"); click("Delete")
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Delete") and hasClickAction()).fetchSemanticsNodes().size >= 2 }
+            compose.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
+            compose.waitUntil(25_000) { !has("Sync Holiday") }; shot("44b_sync_holiday_deleted"); back()
         }
         step("fee plans") { menu("module/feePlans"); waitText("Kathak monthly fee"); shot("20_fee_plans"); back() }
         step("discounts") { menu("module/discounts"); waitText("Sibling discount"); shot("20b_discounts"); back() }
