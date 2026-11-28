@@ -144,7 +144,7 @@ class UiFlowTest {
         tab("More")
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("moreList").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("moreList").performScrollToNode(hasTestTag("more:$route"))
-        compose.onNodeWithTag("more:$route").performClick()
+        retrying { compose.onNodeWithTag("more:$route").performClick() }
         compose.waitForIdle()
     }
 
@@ -155,7 +155,7 @@ class UiFlowTest {
         home()
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("dashList").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("dashList").performScrollToNode(hasTestTag("quick:$text"))
-        compose.onNodeWithTag("quick:$text").performClick(); compose.waitForIdle()
+        retrying { compose.onNodeWithTag("quick:$text").performClick() }; compose.waitForIdle()
     }
 
     private fun back() { hideKeyboard(); Espresso.pressBack(); compose.waitForIdle() }
