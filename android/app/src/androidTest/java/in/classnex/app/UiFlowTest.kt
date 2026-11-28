@@ -92,7 +92,12 @@ class UiFlowTest {
 
     private fun click(text: String, substring: Boolean = false) {
         waitText(text, substring = substring)
-        retrying { compose.onAllNodesWithText(text, substring = substring)[0].performClick() }
+        try { retrying { compose.onAllNodesWithText(text, substring = substring)[0].performClick() } }
+        catch (e: AssertionError) {
+            if (e.message?.contains("inject") != true) throw e
+            // touch still rejected by the emulator: press the clickable element through its accessibility action
+            compose.onAllNodes(hasText(text, substring = substring) and hasClickAction())[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        }
     }
 
     /** The emulator sometimes rejects a touch while a dialog / keyboard window is closing: wait and try again. */
@@ -273,7 +278,7 @@ class UiFlowTest {
             click("Batch"); click("North Kathak", substring = true); settle()
             pressButton("Save Student")
             compose.waitUntil(30_000) { has("Overview") }; shot("42_sync_student_saved")
-            tab("Students"); waitText("Sync Kid"); compose.waitUntil(20_000) { textOf("All (") != before }; shot("42b_sync_students_list")
+            back(); settle(); tab("Students"); waitText("Sync Kid"); compose.waitUntil(20_000) { textOf("All (") != before }; shot("42b_sync_students_list")
         }
         step("sync: renamed branch shows everywhere") {
             menu("branches"); click("North"); click("Edit"); waitText("Edit branch")
