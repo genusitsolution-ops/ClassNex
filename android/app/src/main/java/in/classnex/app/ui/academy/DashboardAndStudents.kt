@@ -46,6 +46,7 @@ import `in`.classnex.app.ui.crud.s
 import `in`.classnex.app.ui.crud.n
 import `in`.classnex.app.ui.theme.*
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -315,7 +316,9 @@ class StudentsVm @Inject constructor(private val repo: Repository) : LoadVm<List
         job = viewModelScope.launch {
             if (q.isNotEmpty()) delay(300)
             load(silent) { fetch(status, 100).data ?: emptyList() }.join()
-            listOf("all", "active", "inactive").forEach { k -> runCatching { fetch(k, 5).meta?.get("total")?.toString()?.toLongOrNull() }.getOrNull()?.let { counts[k] = it } }
+            // the three chip counts are fetched together so they change at the same moment
+            listOf("all", "active", "inactive").map { k -> k to async { runCatching { fetch(k, 5).meta?.get("total")?.toString()?.toLongOrNull() }.getOrNull() } }
+                .forEach { (k, d) -> d.await()?.let { counts[k] = it } }
         }
     }
     fun pull() = viewModelScope.launch { refreshing.value = true; try { search(query, true); job?.join() } finally { refreshing.value = false } }
