@@ -64,3 +64,24 @@ Each screen loaded its data once, when it was first opened. The app keeps screen
 - Tests:
   - `app/src/test/.../DataSyncTest.kt` (new)
   - `app/src/androidTest/.../UiFlowTest.kt` (new sync steps)
+
+## Tests that were actually run (28 Nov 2026, commit e1eebcc)
+- **CI "Android build" passed.** It covers:
+  - compile
+  - the unit tests, including the new `DataSyncTest`
+  - the debug APK
+  - the unsigned release APK and AAB
+- **Emulator UI flow (Android 11, real test API): 48 passed, 0 failed.** Every earlier screen still works. These new create / read / update / delete checks were done without restarting the app:
+  - **Create (payment):** after a fee is collected from Home, the already-open Fees tab shows "Nothing overdue". The new receipt (…00002) appears in Recent Payments, and the student card shows ₹0 overdue.
+  - **Create (student):** after a student is added, the Students tab count goes up and the new student is in the list.
+  - **Update (branch rename):** after "North" is renamed to "North Wing":
+    - the branch screen shows the new name;
+    - the Branches list shows it;
+    - the Students filter offers it, and filtering by it works.
+  - **Delete (holiday):** a deleted holiday disappears from the list at once.
+- Screenshots: `testing/screenshots/41*–44*`. Log: `testing/ui-steps.txt`.
+
+## Not done
+- **Not tested on a physical phone:** the emulator only.
+- **Release APK/AAB are unsigned:** no keystore was supplied.
+- **Not deployed.**
