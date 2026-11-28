@@ -139,7 +139,7 @@ class UiFlowTest {
         .firstOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text } ?: ""
 
     /** Lets window / dialog animations finish before the next touch. */
-    private fun settle() { compose.waitForIdle(); Thread.sleep(700); compose.waitForIdle() }
+    private fun settle() { compose.waitForIdle(); hideKeyboard(); Thread.sleep(700); compose.waitForIdle() }
 
     private fun hideKeyboard() { runCatching { Espresso.closeSoftKeyboard() } }
 
@@ -278,7 +278,8 @@ class UiFlowTest {
             click("Batch"); click("North Kathak", substring = true); settle()
             pressButton("Save Student")
             compose.waitUntil(30_000) { has("Overview") }; shot("42_sync_student_saved")
-            back(); settle(); tab("Students"); waitText("Sync Kid"); compose.waitUntil(20_000) { textOf("All (") != before }; shot("42b_sync_students_list")
+            back(); settle(); tab("Students"); compose.waitUntil(20_000) { textOf("All (") != before }
+            compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Sync Kid")); waitText("Sync Kid"); shot("42b_sync_students_list")
         }
         step("sync: renamed branch shows everywhere") {
             menu("branches"); click("North"); click("Edit"); waitText("Edit branch")
