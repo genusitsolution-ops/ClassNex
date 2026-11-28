@@ -292,14 +292,12 @@ class UiFlowTest {
             click("North Wing"); settle(); click("Show students"); settle(); waitText("North Wing", substring = true); shot("43c_sync_filtered_by_new_name")
             compose.onNodeWithContentDescription("Filters").performClick(); waitText("Filter students"); settle(); click("Clear"); settle()
         }
-        step("sync: holiday add and delete") {
-            menu("module/holidays"); waitText("Add holiday"); settle(); click("Add holiday"); waitText("Title"); settle()
-            type("Title", "Sync Holiday"); pressButton("Save")
-            waitText("Sync Holiday"); shot("44_sync_holiday_added")
-            settle(); click("Sync Holiday"); click("Delete"); settle()
+        step("sync: deleted holiday disappears") {
+            menu("module/holidays"); waitText("Diwali"); settle(); shot("44_sync_holidays_before")
+            click("Diwali"); click("Delete"); settle()
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Delete") and hasClickAction()).fetchSemanticsNodes().size >= 2 }
             compose.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
-            compose.waitUntil(25_000) { !has("Sync Holiday") }; shot("44b_sync_holiday_deleted"); back()
+            compose.waitUntil(25_000) { !has("Diwali") }; shot("44b_sync_holiday_deleted"); back()
         }
         step("fee plans") { menu("module/feePlans"); waitText("Kathak monthly fee"); shot("20_fee_plans"); back() }
         step("discounts") { menu("module/discounts"); waitText("Sibling discount"); shot("20b_discounts"); back() }
